@@ -46,7 +46,7 @@ export class Sim {
     const s = { a, p: o.clone(), v: d.clone().multiplyScalar(v), v0: v, frac: 1, live: true, frozen, dist: 0, travel: 0, rep: { ammo: a, events: [], mods: [], out: '', v }, path: [o.clone(), o.clone()], mods: new Set(), last: null, age: 0 };
     s.mesh = shellMesh(a); this.scene.add(s.mesh); this.pose(s); this.shots.push(s); if (this.shots.length > 70) this.kill(this.shots.find(x => !x.frozen) || this.shots[0]); if (!frozen) this.launch(s); return s;
   }
-  launch(s) { s.frozen = false; this.snd.shot(s.a.cal); const d = s.v.clone().normalize(), k = Math.min(2, s.a.cal / 90); for (let i = 0; i < 6 + k * 10; i++) this.fx.puff(s.p, cone(d, .5).multiplyScalar(rr(2, 14) * (.4 + k)), rr(.1, .7), .04 + .15 * k, .2 + .9 * k, i % 3 ? [.7, .68, .63] : [1, .7, .3], i % 3 ? .3 : .8, { add: i % 3 === 0, drag: 5 }); if (!s.a.rod && s.a.cal > 200) this.fx.shake = .3; }
+  launch(s) { s.frozen = false; this.snd.shot(s.a.cal); const d = s.v.clone().normalize(), k = Math.min(2, s.a.cal / 90); for (let i = 0; i < 6 + k * 10; i++) this.fx.puff(s.p, cone(d, .5).multiplyScalar(rr(2, 14) * (.4 + k)), rr(.1, .7), .04 + .15 * k, .2 + .9 * k, i % 3 ? [.7, .68, .63] : [1, .7, .3], i % 3 ? .3 : .8, { add: i % 3 === 0, drag: 5, rt: 1 }); if (!s.a.rod && s.a.cal > 200) this.fx.shake = .3; }
   pose(s) { s.mesh.position.copy(s.p); s.mesh.quaternion.setFromUnitVectors(V(0, 0, 1), s.v.clone().normalize()); }
   kill(s, out) { if (!s.live) return; s.live = false; if (out && !s.rep.out) s.rep.out = out; s.path.push(s.p.clone()); s.mesh.removeFromParent(); s.trail?.removeFromParent(); this.shots = this.shots.filter(x => x !== s); this.drawPath(s.path); this.report(s); }
   report(s) { if (s.rep.events.length) this.onReport(s.rep); }

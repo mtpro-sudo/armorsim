@@ -28,7 +28,7 @@ export class FX {
     };
     this.dg = new T.PlaneGeometry(1, 1); this.dm = Object.fromEntries(Object.entries(this.tex).map(([k, map]) => [k, new T.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: .7, metalness: k === 'scorch' ? 0 : .3, side: T.DoubleSide })]));
   }
-  puff(p, v, life, s0, s1, col, a, o = {}) { const q = this.P[this.i = (this.i + 1) % N]; q.p.copy(p); q.v.copy(v); q.life = q.max = life; q.s0 = s0; q.s1 = s1; q.c = col; q.a = a; q.add = o.add; q.drag = o.drag ?? 1.5; q.g = o.g ?? 0; q.rot = R() * 7; q.to = o.to; }
+  puff(p, v, life, s0, s1, col, a, o = {}) { const q = this.P[this.i = (this.i + 1) % N]; q.p.copy(p); q.v.copy(v); q.life = q.max = life; q.s0 = s0; q.s1 = s1; q.c = col; q.a = a; q.add = o.add; q.drag = o.drag ?? 1.5; q.g = o.g ?? 0; q.rot = R() * 7; q.rt = o.rt; }
   spark(p, v, life, col = [1, .7, .3], o = {}) { const q = this.S[this.si = (this.si + 1) % NS]; q.p.copy(p); q.v.copy(v); q.life = q.max = life; q.c = col; q.max2 = o.dist ?? 1e9; q.g = o.g ?? 9.8; q.len = o.len ?? .35; q.drag = o.drag ?? 1; }
   sparks(p, dir, n, v, spread, col) { for (let i = 0; i < n; i++) this.spark(p, cone(dir, spread).multiplyScalar(v * rr(.25, 1)), rr(.1, .55), col); }
   flash(p, I, col = 0xffb060, dur = .08) { const l = this.lights[this.li = 1 - this.li]; l.position.copy(p); l.color.set(col); l.intensity = I; l.I = I; l.t = l.d = dur; }
@@ -39,7 +39,7 @@ export class FX {
   }
   explosion(p, w, ground) {
     const k = Math.cbrt(w), n = Math.min(110, 16 + k * 26) | 0;
-    this.flash(p, Math.min(120, 32 * k * k + 18), 0xffc080, .06 + .05 * k);
+    this.flash(p, Math.min(45, 32 * k * k + 18), 0xffc080, .06 + .05 * k);
     for (let i = 0; i < n; i++) { const d = rndDir(); if (ground) d.y = Math.abs(d.y); this.puff(p, d.multiplyScalar(k * rr(6, 34)), rr(.12, .4) * (.6 + k * .3), k * .5, k * rr(1.2, 2.4), [1, rr(.12, .38), .03], .8, { add: 1, drag: 7 }); }
     for (let i = 0; i < n; i++) { const d = rndDir(); d.y = Math.abs(d.y) * (ground ? 1.5 : 1); const s = rr(.02, .1); this.puff(p, d.multiplyScalar(k * rr(3, 22)), rr(1.2, 3.6) * (.7 + k * .25), k * .6, k * rr(2, 4), ground && i % 2 ? [.24, .18, .11] : [s, s * .95, s * .88], .62, { drag: 4.2, g: -1.2 }); }
     for (let i = 0; i < n; i++) this.spark(p, rndDir().multiplyScalar(rr(30, 150) * (.5 + k * .3)), rr(.15, .7), [1, .62, .25]);
@@ -47,9 +47,11 @@ export class FX {
     if (w > .4) { const m = new T.Mesh(FX.wg ||= new T.SphereGeometry(1, 28, 16), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .22, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending })); m.position.copy(p); this.scene.add(m); this.waves.push({ m, r: .3 * k, k, t: 0 }); }
     this.shake = Math.max(this.shake, Math.min(1.2, k * .22));
   }
-  update(dt, cam, H) {
+  update(sdt, cam, H) {
+    const dt = sdt;
     this.mat.uniforms.H.value = H; let i = 0; const P = this.pos.array, C = this.col.array, S = this.siz.array;
     for (const q of this.P) {
+      const dt = q.rt && sdt > 0 ? Math.max(sdt, .012) : sdt; // muzzle gas fades in real time so it never blocks the view
       if (q.life > 0) {
         q.life -= dt; const f = Math.exp(-q.drag * dt); q.v.multiplyScalar(f); q.v.y -= q.g * dt; q.p.addScaledVector(q.v, dt); if (q.p.y < .03 && q.g > 0) { q.p.y = .03; q.v.set(0, 0, 0); }
         const u = Math.max(0, q.life / q.max), a = q.a * Math.min(1, u * 1.7) * Math.min(1, (1 - u) * 14 + .25);
