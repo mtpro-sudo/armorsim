@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ArmorSim: armour penetration sandbox</title>
+<meta name="description" content="Fire everything from 9 mm to 406 mm at real tanks and see what gets through.">
+<meta name="theme-color" content="#d8d5c4">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Firing range"></canvas>
+<div id="tags"></div>
+<div id="hint">Tap a tank to fire at it. Drag to look around, pinch to zoom.</div>
+
+<section id="report" class="card" hidden aria-live="polite"></section>
+
+<nav id="tools" class="card" aria-label="Tools">
+  <button data-tool="shoot" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>Shoot</button>
+  <button data-tool="spawn"><svg viewBox="0 0 24 24"><path d="M3 9h9c4 0 7 1.500 9 3-2 1.500-5 3-9 3H3zM7 9v6M12 3v2M12 19v2"/></svg>Bullet</button>
+  <button data-tool="inspect"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.500 14.500 21 21"/></svg>Inspect</button>
+  <button data-tool="move"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Move</button>
+  <button data-tool="delete"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+</nav>
+
+<nav id="view-tools" class="card" aria-label="View">
+  <button id="xray" aria-pressed="false">X-ray</button>
+  <button id="chase" aria-pressed="false">Bullet cam</button>
+  <button id="more" aria-expanded="false">Menu</button>
+</nav>
+<div id="menu" class="card" hidden>
+  <button id="repair">Repair all</button><button id="clear">Clear range</button><button id="reset">Reset camera</button><button id="mute" aria-pressed="true">Sound on</button><button id="help">How it works</button>
+</div>
+
+<section id="edit" class="card" hidden>
+  <strong id="edit-name"></strong>
+  <label>Turn <input id="edit-yaw" type="range" min="-180" max="180"></label>
+  <label id="edit-tl">Turret <input id="edit-turret" type="range" min="-180" max="180"></label>
+</section>
+
+<footer id="dock">
+  <div id="time" class="card">
+    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="p" d="M8 5v14M16 5v14"/><path class="g" d="M7 4l13 8-13 8z"/></svg></button>
+    <div class="slow"><label for="speed">Slow motion</label><output id="speed-out">Real time</output><input id="speed" type="range" min="0" max="100" value="100"></div>
+    <button id="auto" aria-pressed="true">Auto slow<br>at impact</button>
+  </div>
+  <div id="main">
+    <button id="ammo-btn" class="card"><canvas id="ammo-pic" width="220" height="64"></canvas><b id="ammo-name"></b><span id="ammo-sub"></span></button>
+    <button id="tanks-btn" class="card"><svg viewBox="0 0 48 28"><path d="M4 18h38l-3 7H8zM10 18l3-5h20l4 5M17 13l2-6h12l2 6M31 9h16"/></svg>Spawn</button>
+    <button id="fire">Fire</button>
+  </div>
+</footer>
+
+<div id="shade" hidden></div>
+<section id="sheet-ammo" class="sheet" hidden role="dialog" aria-label="Ammunition">
+  <header><h2>Ammunition</h2><button class="close">Close</button></header>
+  <div id="cats"></div>
+  <div class="range"><label for="range">Range to target</label><output id="range-out"></output><input id="range" type="range" min="0" max="3000" step="100" value="0"></div>
+  <div id="ammo-list" class="list"></div>
+</section>
+<section id="sheet-tanks" class="sheet" hidden role="dialog" aria-label="Spawn menu">
+  <header><h2>Spawn menu</h2><button class="close">Close</button></header>
+  <div class="list"><div id="tank-list"></div>
+    <div id="plate-box"><h3>Armour test plate</h3>
+      <label>Thickness <output id="pt-out"></output><input id="pt" type="range" min="0" max="100" value="55"></label>
+      <label>Slope <output id="ps-out"></output><input id="ps" type="range" min="0" max="75" step="5" value="0"></label>
+      <button id="plate-add">Add plate</button></div></div>
+  <button id="tank-add" class="primary" disabled>Select tanks to add</button>
+</section>
+<section id="sheet-help" class="sheet" hidden role="dialog" aria-label="How it works">
+  <header><h2>How it works</h2><button class="close">Close</button></header>
+  <div class="list prose">
+    <h3>Tools</h3>
+    <p><b>Shoot</b> fires where you tap. The Fire button repeats the last shot from where you are now; hold it for automatic fire.</p>
+    <p><b>Bullet</b> hangs a round in the air in front of the spot you tap. Place as many as you like, then press Launch.</p>
+    <p><b>Inspect</b> shows armour thickness at your current angle and whether the selected round gets through.</p>
+    <p><b>Move</b> drags a tank. Tap it to turn the hull or turret.</p>
+    <h3>Physics</h3>
+    <p>Drag follows the G1 and G7 curves. Solid shot scales with speed by the DeMarre equation, long rods use Lanz-Odermatt, and speed left after a hit uses Lambert-Jonas. Slope, overmatch, ricochet, fuze delay, spaced armour, reactive bricks and internal blast pressure all count.</p>
+    <p>Range sets how much speed the round has lost before it arrives. The gun stays where you stand.</p>
+    <h3>X-ray</h3>
+    <p>Armour goes from blue (thin) to red (thick). Crew are blue, ammunition red, fuel yellow. Yellow lines are shot paths and orange lines are fragments.</p>
+    <h3>Data</h3>
+    <p>Historic figures come from published tables. Modern composite armour is classified, so those values are open estimates. The 400 mm ATHE shell is fictional.</p>
+  </div>
+</section>
+<div id="fail" hidden>This device could not start 3D graphics. Try another browser or turn off battery saver.</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
