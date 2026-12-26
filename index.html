@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ArmorSim: armour penetration sandbox</title>
+<meta name="description" content="Fire everything from 9 mm to the 800 mm Gustav at real tanks and see what gets through.">
+<meta name="theme-color" content="#d8d5c4">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Firing range"></canvas>
+<div id="tags"></div>
+<div id="optic"><svg class="ret old" viewBox="-100 -100 200 200"><path d="M0-3 4 5H-4zM-16 0l3 6h-6zM16 0l3 6h-6zM-32 0l3 6h-6zM32 0l3 6h-6z"/><path class="l" d="M0 12V60M-6 22H6M-4 32H4M-6 42H6M-4 52H4"/></svg><svg class="ret new" viewBox="-100 -100 200 200"><path class="l" d="M-60 0H-9M9 0H60M0-40V-9M0 9V60M-4 20H4M-4 30H4M-4 40H4M-26-18V-26H-18M26-18V-26H18M-26 18V26H-18M26 18V26H18"/><circle r=".9"/></svg><output id="lase"></output></div>
+<div id="cross"></div><div id="cam-speed"></div><div id="tip" class="card" hidden></div><div id="black"></div>
+<div id="hint">Tap a tank to fire at it. Drag to look around, pinch to zoom.</div>
+
+<section id="report" class="card" hidden aria-live="polite"></section>
+
+<nav id="tools" class="card" aria-label="Tools">
+  <button data-tool="shoot" data-key="1" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v6M12 16v6M2 12h6M16 12h6"/></svg>Shoot</button>
+  <button data-tool="spawn" data-key="2"><svg viewBox="0 0 24 24"><path d="M3 9h9c4 0 7 1.500 9 3-2 1.500-5 3-9 3H3zM7 9v6M12 3v2M12 19v2"/></svg>Bullet</button>
+  <button data-tool="inspect" data-key="3"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.500 14.500 21 21"/></svg>Inspect</button>
+  <button data-tool="move" data-key="4"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg>Move</button>
+  <button data-tool="delete" data-key="5"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+</nav>
+
+<nav id="view-tools" class="card" aria-label="View">
+  <button id="xray" aria-pressed="false" data-key="X">X-ray</button>
+  <button id="free" aria-pressed="false" data-key="F">Free cam</button>
+  <button id="crew" aria-pressed="false" data-key="C">Crew cam</button>
+  <button id="chase" aria-pressed="false" data-key="B">Bullet cam</button>
+  <button id="more" aria-expanded="false" data-key="Tab">Menu</button>
+</nav>
+<div id="menu" class="card" hidden>
+  <button id="map" data-key="M">Map: Hangar</button><button id="gfx">Graphics: High</button><button id="rep">Hit replay: on</button><button id="repair" data-key="R">Repair all</button><button id="clear">Clear range</button><button id="reset" data-key="Home">Reset camera</button><button id="mute" aria-pressed="true">Sound: on</button><button id="help" data-key="F1">How it works</button>
+</div>
+
+<section id="edit" class="card" hidden>
+  <strong id="edit-name"></strong>
+  <label>Turn <input id="edit-yaw" type="range" min="-180" max="180"></label>
+  <label id="edit-tl">Turret <input id="edit-turret" type="range" min="-180" max="180"></label>
+</section>
+
+<button id="replay" class="card" hidden aria-label="Play the hit replay again"><span>X-ray replay</span><b id="replay-cap"></b></button>
+<div id="stick" hidden><i></i></div><div id="updn" hidden><button data-v="1" aria-label="Up">▲</button><button data-v="-1" aria-label="Down">▼</button></div>
+<div id="crewbar" class="card"><strong id="crew-name"></strong><div id="seats"></div><button id="sight" aria-pressed="false" data-key="V">Sight</button><button id="climb" data-key="Esc">Climb out</button></div>
+
+<footer id="dock">
+  <div id="time" class="card">
+    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="p" d="M8 5v14M16 5v14"/><path class="g" d="M7 4l13 8-13 8z"/></svg></button>
+    <div class="slow"><label for="speed">Slow motion</label><output id="speed-out">Real time</output><input id="speed" type="range" min="0" max="100" value="100"></div>
+    <button id="auto" aria-pressed="true">Auto slow<br>at impact</button>
+  </div>
+  <div id="main">
+    <button id="ammo-btn" class="card" data-key="G"><canvas id="ammo-pic" width="220" height="64"></canvas><b id="ammo-name"></b><span id="ammo-sub"></span></button>
+    <button id="tanks-btn" class="card" data-key="T"><svg viewBox="0 0 48 28"><path d="M4 18h38l-3 7H8zM10 18l3-5h20l4 5M17 13l2-6h12l2 6M31 9h16"/></svg>Spawn</button>
+    <button id="fire" data-key="Space">Fire</button>
+  </div>
+</footer>
+
+<div id="shade" hidden></div>
+<section id="sheet-ammo" class="sheet" hidden role="dialog" aria-label="Ammunition">
+  <header><h2>Ammunition</h2><button class="close">Close</button></header>
+  <div id="cats"></div>
+  <div class="range"><label for="range">Range to target</label><output id="range-out"></output><input id="range" type="range" min="0" max="3000" step="100" value="0"></div>
+  <div id="ammo-list" class="list"></div>
+</section>
+<section id="sheet-tanks" class="sheet" hidden role="dialog" aria-label="Spawn menu">
+  <header><h2>Spawn menu</h2><button class="close">Close</button></header>
+  <div class="list"><div id="tank-list"></div>
+    <div id="plate-box"><h3>Armour test plate</h3>
+      <label>Thickness <output id="pt-out"></output><input id="pt" type="range" min="0" max="100" value="55"></label>
+      <label>Slope <output id="ps-out"></output><input id="ps" type="range" min="0" max="75" step="5" value="0"></label>
+      <button id="plate-add">Add plate</button></div></div>
+  <button id="tank-add" class="primary" disabled>Select tanks to add</button>
+</section>
+<section id="sheet-help" class="sheet" hidden role="dialog" aria-label="How it works">
+  <header><h2>How it works</h2><button class="close">Close</button></header>
+  <div class="list prose">
+    <h3>Tools</h3>
+    <p><b>Shoot</b> fires where you tap or click. The Fire button repeats the last shot from where you are now; hold it for automatic fire.</p>
+    <p><b>Bullet</b> hangs a round in the air in front of the spot you tap. Place as many as you like, then press Launch.</p>
+    <p><b>Inspect</b> shows armour thickness at your current angle and whether the selected round gets through. In X-ray it also names components.</p>
+    <p><b>Move</b> drags a tank. Tap it to turn the hull or turret.</p>
+    <h3>Cameras</h3>
+    <p><b>Free cam</b> flies anywhere. In it, Fire shoots at the crosshair.</p>
+    <p><b>Crew cam</b> puts you inside the nearest tank. Swap seats at the bottom. As the gunner, open the gun sight to aim and fire the tank's own gun. As the driver, drive. In any other view the Fire button sends the selected round at the tank you are sitting in.</p>
+    <p><b>Bullet cam</b> follows the round into the target.</p>
+    <div id="keys"><h3>Keyboard and mouse</h3><table>
+    <tr><td>Click, drag, wheel</td><td>Fire, look, zoom</td></tr><tr><td>Right drag</td><td>Pan</td></tr><tr><td>W A S D, Q E</td><td>Move, down and up. Drive or aim in crew cam</td></tr><tr><td>Shift, N</td><td>Faster, slower free cam</td></tr><tr><td>Space</td><td>Fire, hold for automatic</td></tr><tr><td>1 to 5</td><td>Tools, or seats in crew cam</td></tr><tr><td>F, C, V, B</td><td>Free cam, crew cam and next seat, sight, bullet cam</td></tr><tr><td>X</td><td>X-ray, armour map, cutaway</td></tr><tr><td>[ ] or , .</td><td>Previous and next round</td></tr><tr><td>T, G</td><td>Spawn menu, ammunition</td></tr><tr><td>Z, P, L</td><td>Slow motion, pause, auto slow</td></tr><tr><td>R, M, H</td><td>Repair all, change map, hide the interface</td></tr><tr><td>Enter, Home</td><td>Centre on a tank, reset camera</td></tr><tr><td>Esc</td><td>Close, leave a camera</td></tr></table></div>
+    <h3>Physics</h3>
+    <p>Drag follows the G1 and G7 curves. Solid shot scales with speed by the DeMarre equation, long rods use Lanz-Odermatt, and speed left after a hit uses Lambert-Jonas. Slope, overmatch, ricochet, fuze delay, spaced armour, reactive bricks and internal blast pressure all count.</p>
+    <p>Range sets how much speed the round has lost before it arrives. The gun stays where you stand.</p>
+    <h3>X-ray</h3>
+    <p>The X-ray button steps through three views. X-ray turns the hull to glass. Armour colours it from blue (thin) to red (thick). Cutaway slices the tank open on the side facing you. Crew are blue, ammunition red, fuel yellow; damaged parts glow orange and turn dark red when destroyed.</p>
+    <p>After a hit that does something inside, the X-ray replay shows the shot again through a glass model. Tap it to watch it again.</p>
+    <h3>Data</h3>
+    <p>Historic figures come from published tables. Modern composite armour is classified, so those values are open estimates. The 400 mm ATHE shell is fictional. Tank interiors are simplified layouts, not exact copies.</p>
+  </div>
+</section>
+<div id="fail" hidden>This device could not start 3D graphics. Try another browser or turn off battery saver.</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

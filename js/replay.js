@@ -1,0 +1,29 @@
+// X-ray hit replay: after a hit, a small inset replays the shot through a glass model of the target.
+import * as T from '../vendor/three.module.min.js';
+import { xrayMat } from './target.js';
+const LAYER = 5, V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const T0 = .35, TS = 1.15, TF = .55, END = 7; // lead-in, shell travel, fragment spread, total seconds
+export class Replay {
+  constructor(gl, scene, box, cap) { Object.assign(this, { gl, scene, box, cap, on: true, t: -1 }); this.cam = new T.PerspectiveCamera(30, 1.6, .1, 60); this.cam.layers.set(LAYER); this.g = new T.Group(); this.g.matrixAutoUpdate = false; this.shell = new T.Mesh(new T.CapsuleGeometry(.05, .3, 4, 10).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: 0xfff3b0, fog: false })); this.shell.layers.set(LAYER); }
+  start(rep, title) {
+    this.stop(); const r = rep.rec; if (!r || r.ent.dead) return; this.r = r; this.t = 0; this.a = rep.ammo; const pts = r.pts.filter((p, i) => !i || p.distanceTo(r.pts[i - 1]) > .01); let L = 0; this.seg = pts.slice(1).map((p, i) => { const l = p.distanceTo(pts[i]); const s = { a: pts[i], b: p, l, at: L }; L += l; return s; }); this.L = Math.min(L, 7 + 7); 
+    const lines = (n, col, op) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(n * 6), 3)); const l = new T.LineSegments(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: op, depthTest: false, fog: false })); l.layers.set(LAYER); l.frustumCulled = false; l.renderOrder = 8; this.g.add(l); return l; };
+    this.path = lines(this.seg.length, 0xffe95e, 1); this.fr = lines(Math.max(1, r.frags.length), 0xff7a2a, .75); this.shell.scale.setScalar(clamp(this.a.d / 60, .5, 6)); this.g.add(this.shell); this.scene.add(this.g);
+    const f = r.dir, s = Math.sign(f.z * .6 + f.x) || 1; this.az = Math.atan2(-f.x, -f.z) + .95 * s; this.box.hidden = false; this.cap.textContent = title; this.hits = r.hits.slice(0, 60); this.ms = r.ent.modules.map((m, i) => ({ m, hp: r.hp[i] ?? 1 }));
+  }
+  stop() { if (this.t < 0) return; this.t = -1; this.g.clear(); this.path.geometry.dispose(); this.fr.geometry.dispose(); this.g.removeFromParent(); this.box.hidden = true; }
+  render(dt, H) {
+    if (this.t < 0) return; const r = this.r, e = r.ent; if (e.dead || (this.t += dt) > END) return this.stop();
+    const t = this.t, d = clamp((t - T0) / TS, 0, 1) * this.L, P = this.path.geometry.attributes.position; let head = this.seg[0]?.a || V(); this.seg.forEach((s, i) => { const k = clamp((d - s.at) / (s.l || 1), 0, 1), q = s.a.clone().lerp(s.b, k); P.setXYZ(i * 2, s.a.x, s.a.y, s.a.z); P.setXYZ(i * 2 + 1, q.x, q.y, q.z); if (k > 0) { head = q; this.shell.quaternion.setFromUnitVectors(V(0, 0, 1), s.b.clone().sub(s.a).normalize()); } }); P.needsUpdate = true; this.shell.position.copy(head); this.shell.visible = d < this.L;
+    const entry = this.seg[0]?.l || 0, tf = T0 + TS * Math.min(1, entry / this.L), kf = clamp((t - tf - .05) / TF, 0, 1), F = this.fr.geometry.attributes.position; r.frags.forEach(([a, b], i) => { if (i >= F.count / 2) return; const q = a.clone().lerp(b, 1 - (1 - kf) ** 2); F.setXYZ(i * 2, a.x, a.y, a.z); F.setXYZ(i * 2 + 1, q.x, q.y, q.z); }); F.needsUpdate = true;
+    // borrow the live tank, dress it in glass, draw it, and put everything back
+    const hull = e.parts.hull.g, tur = e.parts.turret.g; e.root.updateMatrixWorld(true); this.g.matrix.copy(hull.matrixWorld); this.g.matrixWorldNeedsUpdate = true; let keep = null;
+    if (e.popped) { keep = [tur.position.clone(), tur.quaternion.clone()]; tur.position.set(...e.def.ring).applyMatrix4(hull.matrixWorld); tur.quaternion.copy(e.root.quaternion).multiply(new T.Quaternion().setFromAxisAngle(V(0, 1, 0), e.turretYaw || 0)); tur.updateMatrixWorld(true); }
+    const save = [], put = (o, mat, vis = true) => { save.push([o, o.material, o.visible, o.layers.mask]); o.material = mat; o.visible = vis; o.layers.set(LAYER); };
+    for (const p of Object.values(e.parts)) put(p.mesh, xrayMat); const n = clamp((t - tf - .1) / .8, 0, 1) * this.hits.length, hp = new Map(this.ms.map(q => [q.m, q.hp])), hot = new Map(); this.hits.forEach(([m, h], i) => { if (i < n) { hp.set(m, h); hot.set(m, Math.max(0, 1 - (t - tf - .1 - .8 * i / this.hits.length) * 2.2)); } });
+    const uv = []; for (const { m } of this.ms) if (m.mesh) { uv.push([m, m.hurt.value, m.pulse.value]); m.hurt.value = 1 - hp.get(m); m.pulse.value = hot.get(m) || 0; put(m.mesh, m.matX); }
+    const c = V(0, 1.15, 0).applyMatrix4(hull.matrixWorld), az = this.az + (t - 2) * .13, q = V(Math.sin(az) * .93, .36, Math.cos(az) * .93).transformDirection(hull.matrixWorld), b = this.box.getBoundingClientRect(), cam = this.cam; cam.aspect = b.width / b.height; cam.position.copy(c).addScaledVector(q, (e.def.track.front[0] * 2 + 3.4) / Math.min(1.25, cam.aspect * .8) * 1.25); cam.lookAt(c); cam.updateProjectionMatrix();
+    const gl = this.gl, au = gl.shadowMap.autoUpdate, ac = gl.autoClear, cc = gl.getClearColor(new T.Color()), ca = gl.getClearAlpha(), vp = gl.getViewport(new T.Vector4()), env = this.scene.environment; gl.shadowMap.autoUpdate = false; gl.autoClear = false; gl.setRenderTarget(null); gl.setScissorTest(true); gl.setViewport(b.left, H - b.bottom, b.width, b.height); gl.setScissor(b.left, H - b.bottom, b.width, b.height); gl.setClearColor(0x0b1218, 1); gl.clear(); gl.render(this.scene, cam);
+    gl.setScissorTest(false); gl.setViewport(vp); gl.setClearColor(cc, ca); gl.shadowMap.autoUpdate = au; gl.autoClear = ac; save.forEach(([o, m, v, l]) => { o.material = m; o.visible = v; o.layers.mask = l; }); uv.forEach(([m, h, p]) => { m.hurt.value = h; m.pulse.value = p; }); if (keep) { tur.position.copy(keep[0]); tur.quaternion.copy(keep[1]); tur.updateMatrixWorld(true); }
+  }
+}
