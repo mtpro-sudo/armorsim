@@ -3,18 +3,19 @@ import { AMMO, CATS, byId } from './ammo.js';
 import { TANKS } from './tanks.js';
 import * as B from './physics.js';
 import { buildTank, VIEW } from './target.js';
-import { FX, Sound } from './fx.js';
+import { FX, Sound, SOFT } from './fx.js';
 import { Sim, profile } from './sim.js';
 import { World } from './world.js';
 import { Post } from './post.js';
 import { Replay } from './replay.js';
 const $ = s => document.querySelector(s), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), PC = matchMedia('(hover:hover) and (pointer:fine)').matches;
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('armorsim.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('armorsim.' + k, JSON.stringify(v)); } catch { } } };
-const canvas = $('#view'); let gl;
-try { gl = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch (e) { $('#fail').hidden = false; throw e; }
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches; await Promise.race([Promise.all(['400 40px Stencil1', '700 16px Saira1'].map(f => document.fonts.load(f))).catch(() => { }), new Promise(r => setTimeout(r, 2500))]); // signs in the hangar are painted with the stencil face
+const canvas = $('#view'), lowAA = store.get('quality', PC ? 2 : 1) === 0; let gl; // above Low the 3D picture is antialiased before it reaches the canvas
+try { gl = new T.WebGLRenderer({ canvas, antialias: lowAA, powerPreference: 'high-performance' }); } catch (e) { $('#fail').hidden = false; throw e; }
 gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFShadowMap; gl.shadowMap.autoUpdate = false; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05; gl.localClippingEnabled = true; document.body.classList.toggle('pc', PC);
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, .05, 2500), world = new World(scene, gl), post = new Post(gl);
-const fx = new FX(scene), snd = new Sound(), sim = new Sim(scene, fx, snd), replay = new Replay(gl, scene, $('#replay'), $('#replay-cap'));
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(50, 1, .05, 2500), world = new World(scene, gl), post = new Post(gl, world.vol, lowAA);
+const fx = new FX(scene, world.vol), snd = new Sound(), sim = new Sim(scene, fx, snd), replay = new Replay(gl, scene, $('#replay'), $('#replay-cap')); world.smoke = fx.pts;
 // ---------- orbit camera state
 const C = { yaw: .62, pitch: .2, dist: 10.5, t: V(0, 1.1, 0), yw: .62, pw: .2, dw: 10.5, tw: V(0, 1.1, 0) };
 const pos = e => e.kind === 'plate' ? e.root.position.clone() : V().copy(e.body.position), nearest = p => [...sim.ents].sort((a, b) => pos(a).distanceTo(p) - pos(b).distanceTo(p))[0];
@@ -123,13 +124,20 @@ const cls = v => /^(Pen|Scab|Blast b)/.test(v) ? 'bad' : /^(Stop|Held|Shock)/.te
 function showReport(r) {
   if (!r) return; rep = r; box.hidden = false; const ev = r.events.filter((e, i, l) => l.findIndex(x => x.plate === e.plate && x.verdict === e.verdict) === i), m = r.mods; if (ev.length > 5) ev.splice(3, ev.length - 5);
   const pen = r.events.some(e => cls(e.verdict) === 'bad' && !/skirt|track|fender|schürzen/i.test(e.plate)), ric = r.events.some(e => e.verdict === 'Ricochet'), head = r.ent?.state === 'cat' ? 'Destroyed' : pen ? 'Penetration' : ric ? 'Ricochet' : r.out || 'No penetration';
-  box.innerHTML = `<h3 class="${head === 'Destroyed' || pen ? 'bad' : ric ? 'warn' : 'good'}">${esc(head)}</h3><div class="sub">${esc(r.ammo.name)}, ${Math.round(r.v)} m/s</div><table>${ev.map(e => `<tr><td>${esc(e.plate)}<br><span class="sub">${e.need ? `${n0(e.pen)} mm vs ${n0(e.need)} mm` : ''}${e.angle > .5 && !e.burst ? ` at ${Math.round(e.angle)}°` : ''}</span></td><td class="${cls(e.verdict)}">${esc(e.verdict)}</td></tr>`).join('')}</table>${m.length ? `<div class="mods bad">${m.slice(0, 7).map(x => esc(x.name) + (x.dead ? (x.type === 'crew' ? ' out' : ' destroyed') : ' hit')).join(', ')}</div>` : ''}${r.ent?.note ? `<div class="mods bad">${esc(r.ent.note)}</div>` : ''}${pen && r.out && !r.ent?.note ? `<div class="sub">${esc(r.out)}</div>` : ''}`;
+  verdict(r, head, ev.find(e => e.need && cls(e.verdict) === (pen ? 'bad' : ric ? 'warn' : 'good')) || ev.find(e => e.need));
+  box.innerHTML = `<h3 class="${head === 'Destroyed' || pen ? 'bad' : ric ? 'warn' : 'good'}">${esc(head)}</h3><div class="sub">${esc(r.ammo.name)}, ${Math.round(r.v)} m/s</div><ul>${ev.map(e => { const m = Math.max(e.pen || 0, e.need || 0) || 1; return `<li><b>${esc(e.plate)}</b><span class="${cls(e.verdict)}">${esc(e.verdict)}</span>${e.need ? `<span class="sub">${n0(e.pen)} mm against ${n0(e.need)} mm</span><span class="sub">${e.angle > .5 && !e.burst ? `${Math.round(e.angle)}°` : ''}</span><s class="${cls(e.verdict)}" style="--need:${e.need / m * 100}%;--pen:${e.pen / m * 100}%"></s>` : ''}</li>`; }).join('')}</ul>${m.length ? `<div class="mods bad">${m.slice(0, 7).map(x => esc(x.name) + (x.dead ? (x.type === 'crew' ? ' out' : ' destroyed') : ' hit')).join(', ')}</div>` : ''}${r.ent?.note ? `<div class="mods bad">${esc(r.ent.note)}</div>` : ''}${pen && r.out && !r.ent?.note ? `<div class="sub">${esc(r.out)}</div>` : ''}`;
+}
+// big call-out at the moment of impact
+let vR = null, vH = '', vT = 0; function verdict(r, head, e) {
+  if (!r.ent && !e) return; const now = performance.now(), k = head === 'Destroyed' ? 'cat' : head === 'Penetration' ? 'pen' : head === 'Ricochet' ? 'ric' : 'held', v = $('#verdict'); if (r === vR && head === vH || r !== vR && head === vH && now - vT < 1500) return;
+  const text = k === 'held' ? 'Armour held' : head, sub = k === 'cat' && r.ent?.note ? r.ent.note : e ? `${e.plate}: ${n0(e.pen)} mm against ${n0(e.need)} mm` : r.ammo.name; vR = r; vH = head; vT = now; v.children[0].textContent = text; v.children[2].textContent = sub; v.className = k; void v.offsetWidth; v.classList.add('go'); document.body.classList.add('call'); clearTimeout(S.vt); S.vt = setTimeout(() => document.body.classList.remove('call'), 1900);
 }
 sim.onReport = (r, soft) => { if (!r) return rep && showReport(rep); if (soft && rep && r !== rep && r.id < rep.id) return; r.id ||= ++repT; if (rep && r.id < rep.id) return; showReport(r); };
 // ---------- X-ray hit replay
 let lastRep = null, pend = null; const repTitle = r => { const d = [...new Set(r.rec.hits.filter(([m]) => m.hp === 0).map(([m]) => m.name))]; return d.length ? d.slice(0, 3).join(', ') + (d.length > 3 ? ` and ${d.length - 3} more` : '') : r.rec.hits.length ? 'Components damaged' : r.rec.frags.length ? 'Through, nothing hit' : 'Armour held'; };
 function replays(rdt) { if (rep?.rec && rep !== lastRep && rep !== pend?.r) pend = { r: rep, t: 0 }; if (!pend) return; pend.t += rdt; if (pend.t > (S.cine ? 3.4 : .9)) { lastRep = pend.r; pend = null; if (replay.on && S.hud && S.cam !== 'crew' && lastRep.rec.frags.length + lastRep.rec.hits.length) replay.start(lastRep, repTitle(lastRep)); } }
 function inspect(q) {
+  document.body.classList.remove('call');
   box.hidden = false; rep = null; if (!q.hit) { box.innerHTML = '<h3>No armour here</h3><div class="sub">Tap a tank or test plate.</div>'; return; }
   const h = q.hit; if (h.brick) { box.innerHTML = '<h3>Reactive brick (Kontakt-1)</h3><div class="sub">Cuts a shaped-charge jet by about 380 mm, then it is spent.</div>'; return; }
   const p = h.plate, a = S.ammo, r = B.strike(a, p, speed(), h.cos), t = r.result === 'pen' ? ['bad', 'gets through'] : r.result === 'ricochet' ? ['warn', a.type === 'HEAT' ? 'fails to fuze' : 'ricochets'] : ['good', 'is stopped'];
@@ -142,7 +150,7 @@ $('#edit-yaw').oninput = e => S.sel && sim.moveEnt(S.sel, null, null, e.target.v
 const toggle = (b, on) => b.setAttribute('aria-pressed', on);
 const VN = ['X-ray', 'X-ray', 'Armour', 'Cutaway'], setView = m => { sim.setView(m); $('#xray').firstChild.textContent = VN[m]; toggle($('#xray'), m > 0); }; $('#xray').onclick = () => setView((sim.mode + 1) % 4);
 $('#free').onclick = () => setCam(S.cam === 'free' ? 'orbit' : 'free'); $('#crew').onclick = () => S.cam === 'crew' ? setCam('orbit') : enterCrew(S.sel); $('#sight').onclick = () => setOptic(!K.optic); $('#climb').onclick = () => setCam('orbit'); $('#chase').onclick = e => { S.chase = !S.chase; toggle(e.currentTarget, S.chase); if (S.chase && !S.auto) $('#auto').click(); }; $('#auto').onclick = e => { S.auto = !S.auto; toggle(e.currentTarget, S.auto); S.cine = null; };
-$('#more').onclick = () => { const m = $('#menu'); m.hidden = !m.hidden; $('#more').setAttribute('aria-expanded', !m.hidden); }; const menu = (id, f) => $(id).onclick = () => { f(); $('#menu').hidden = true; };
+$('#more').onclick = () => { const m = $('#menu'); m.hidden = !m.hidden; $('#more').setAttribute('aria-expanded', !m.hidden); }; new MutationObserver(() => $('#more').setAttribute('aria-expanded', !$('#menu').hidden)).observe($('#menu'), { attributes: true }); const menu = (id, f) => $(id).onclick = () => { f(); $('#menu').hidden = true; };
 menu('#repair', () => { select(null); S.cine = null; const was = S.cam === 'crew' && [K.e, K.i]; if (was) setCam('orbit'); [...sim.ents].forEach(e => sim.repair(e)); if (was?.[0].next) enterCrew(was[0].next, was[1]); }); menu('#clear', () => { select(null); if (S.cam === 'crew') setCam('orbit'); replay.stop(); sim.shots.forEach(s => s.guide?.removeFromParent()); sim.clear(); S.aim = null; marker.visible = false; box.hidden = true; fireLabel(); }); menu('#reset', resetCam); menu('#mute', () => { snd.on = !snd.on; $('#mute').textContent = snd.on ? 'Sound: on' : 'Sound: off'; });
 menu('#gfx', () => setQuality((Q.q + 2) % 3)); menu('#map', () => setMap(world.name === 'hangar' ? 'range' : 'hangar')); menu('#rep', () => { replay.on = !replay.on; if (!replay.on) replay.stop(); $('#rep').textContent = `Hit replay: ${replay.on ? 'on' : 'off'}`; });
 $('#replay').onclick = () => lastRep && replay.start(lastRep, repTitle(lastRep));
@@ -150,11 +158,11 @@ function setMap(m) { if (S.cam === 'crew') setCam('orbit'); world.set(m); world.
 const setPause = p => { S.pause = p; $('#pause').classList.toggle('on', p); $('#pause').setAttribute('aria-label', p ? 'Resume' : 'Pause'); }; $('#pause').onclick = () => setPause(!S.pause);
 const fmt = s => s > .95 ? 'Real time' : `1/${(x => x >= 100 ? Math.round(x / 50) * 50 : x >= 10 ? Math.round(x) : x.toFixed(1))(1 / s)} speed`;
 $('#speed').oninput = e => { const x = +e.target.value; S.scale = x > 97 ? 1 : Math.pow(10, -(100 - x) / 100 * 3.7); $('#speed-out').textContent = fmt(S.scale); S.cine = null; };
-let hold = 0; const fb = $('#fire'), doFire = () => { snd.init(); $('#hint').style.opacity = 0; S.tool === 'spawn' ? launchAll() : refire(); };
+let hold = 0; const fb = $('#fire'), doFire = () => { snd.init(); slide(-60, 260); $('#hint').style.opacity = 0; S.tool === 'spawn' ? launchAll() : refire(); };
 fb.addEventListener('pointerdown', e => { e.preventDefault(); try { fb.setPointerCapture(e.pointerId); } catch { } doFire(); navigator.vibrate?.(15); clearTimeout(hold); if (S.tool !== 'spawn') { const next = () => { hold = setTimeout(() => { refire(); next(); }, Math.max(90, 6e4 / S.ammo.rpm)); }; hold = setTimeout(() => { refire(); next(); }, Math.max(320, 6e4 / S.ammo.rpm)); } });
 for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) fb.addEventListener(t, () => clearTimeout(hold)); addEventListener('blur', () => clearTimeout(hold)); fb.addEventListener('click', e => { if (e.detail === 0) doFire(); });
 // keyboard, by physical key so it works on every layout
-const cycleAmmo = d => { const i = AMMO.indexOf(S.ammo); setAmmo(AMMO[(i + d + AMMO.length) % AMMO.length]); }, toolKey = i => document.querySelectorAll('#tools button')[i].click();
+const cycleAmmo = d => setAmmo(near(d)), toolKey = i => document.querySelectorAll('#tools button')[i].click();
 const KEY = {
   Space: () => { doFire(); clearTimeout(hold); if (S.tool !== 'spawn' || S.cam === 'crew') { const f = () => { hold = setTimeout(() => { if (!keys.has('Space')) return; refire(); f(); }, Math.max(90, 6e4 / S.ammo.rpm)); }; f(); } },
   KeyX: () => $('#xray').click(), KeyF: () => $('#free').click(), KeyB: () => $('#chase').click(), KeyP: () => $('#pause').click(), KeyR: () => $('#repair').click(), KeyT: () => $('#tanks-btn').click(), KeyG: () => $('#ammo-btn').click(), KeyM: () => $('#map').click(), KeyL: () => $('#auto').click(), Tab: () => $('#more').click(),
@@ -172,17 +180,28 @@ document.addEventListener('pointerlockchange', () => document.body.classList.tog
 { const s = $('#stick'), n = s.firstElementChild; let id = null; const mv = e => { if (e.pointerId !== id) return; const b = s.getBoundingClientRect(), r = b.width / 2; let x = (e.clientX - b.left - r) / r, y = (e.clientY - b.top - r) / r; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = Math.abs(x) < .12 ? 0 : x; stick.y = Math.abs(y) < .12 ? 0 : -y; n.style.transform = `translate(${x * r * .6}px,${y * r * .6}px)`; }; s.addEventListener('pointerdown', e => { id = e.pointerId; s.setPointerCapture(id); mv(e); }); s.addEventListener('pointermove', mv); for (const t of ['pointerup', 'pointercancel']) s.addEventListener(t, () => { id = null; stick.x = stick.y = 0; n.style.transform = ''; }); document.querySelectorAll('#updn button').forEach(b => { const v = +b.dataset.v; b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); stick.u = v; }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => stick.u = 0); }); }
 // ---------- sheets
 const open = id => { if (locked()) document.exitPointerLock(); keys.clear(); close(); $('#shade').hidden = $(id).hidden = false; }, close = () => { $('#shade').hidden = true; document.querySelectorAll('.sheet').forEach(s => s.hidden = true); }; $('#shade').onclick = close; document.querySelectorAll('.close').forEach(b => b.onclick = close);
-function drawRound(c, a) {
-  const g = c.getContext('2d'), w = c.width, h = c.height; g.clearRect(0, 0, w, h); const p = profile(a), body = { HEAT: '#4d5638', HE: '#59603a', HESH: '#474d33', APHE: '#33373a', BALL: '#a8652f', AP: '#8a5c31', API: '#8a5c31' }[a.type] || '#7d8388'; g.save(); g.translate(0, h / 2);
-  if (p.rod) { g.translate(6, 0); const L = (w - 14) * a.rod.L / 720, r = Math.max(3, L * p.r / p.L); g.fillStyle = '#6a7075'; g.fillRect(0, -r, L * .92, r * 2); g.beginPath(); g.moveTo(L * .92, -r); g.lineTo(L, 0); g.lineTo(L * .92, r); g.fill(); g.beginPath(); for (const s of [-1, 1]) { g.moveTo(0, 0); g.lineTo(0, s * 20); g.lineTo(12, s * 20); g.lineTo(30, 0); } g.fill(); g.fillStyle = a.rod.mat === 'DU' ? '#3f5a37' : '#3c4a5c'; g.fillRect(L * .35, -r * 1.35, L * .28, r * 2.7); }
-  else { const z0 = p.pts[0][0], z1 = p.pts[p.pts.length - 1][0], big = .36 + .64 * clamp(Math.log(a.cal / 5) / Math.log(80), 0, 1), k = Math.min((w - 10) / (z1 - z0), (h - 6)) * big; g.translate(5, 0); if (p.fins) { g.fillStyle = '#6d7166'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, s * k * .5); g.lineTo(k * .4, s * k * .5); g.lineTo(k * .9, 0); g.fill(); } } g.beginPath(); p.pts.forEach(([z, r]) => g.lineTo((z - z0) * k, -r * k)); [...p.pts].reverse().forEach(([z, r]) => g.lineTo((z - z0) * k, r * k)); g.fillStyle = body; g.fill(); if (a.cal > 30 && !p.fins) { g.fillStyle = '#b87333'; g.fillRect(.34 * k, -.51 * k, .15 * k, 1.02 * k); } if (a.tnt && !p.fins) { g.fillStyle = a.type === 'HE' ? '#d3b534' : '#b3261a'; g.fillRect(1.55 * k, -.49 * k, .1 * k, .98 * k); } }
-  g.restore();
+function drawRound(c, a, mid) {
+  const g = c.getContext('2d'), w = c.width, h = c.height; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); const p = profile(a), body = { HEAT: '#5d6a45', HE: '#6d7644', HESH: '#58613c', APHE: '#4a5157', BALL: '#c07a38', AP: '#a86e3a', API: '#a86e3a' }[a.type] || '#97a0a6', band = (z0, z1, r0, r1, k, col) => { g.fillStyle = col; g.fillRect(z0 * k, -r0 * k, (z1 - z0) * k, (r0 + r1) * k); };
+  let R, x0;
+  if (p.rod) { const L = (w - 24) * (.5 + .5 * a.rod.L / 780), r = Math.max(3.5, L * p.r / p.L); R = h * .4; x0 = mid ? (w - L) / 2 : 10; g.translate(x0, h / 2); g.fillStyle = '#77818a'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, s * R); g.lineTo(L * .025, s * R); g.lineTo(L * .085, 0); g.fill(); } g.fillStyle = '#97a0a6'; g.beginPath(); g.moveTo(0, -r); g.lineTo(L * .9, -r); g.quadraticCurveTo(L * .97, -r * .7, L, 0); g.quadraticCurveTo(L * .97, r * .7, L * .9, r); g.lineTo(0, r); g.fill(); g.fillStyle = a.rod.mat === 'DU' ? '#5f8a52' : '#5b7694'; g.fillRect(L * .34, -r * 1.3, L * .3, r * 2.6); for (let i = 0; i < 16; i++) { g.fillStyle = '#0005'; g.fillRect(L * (.345 + i * .0185), -r * 1.3, L * .006, r * 2.6); } R = r * 1.3; }
+  else {
+    const z0 = p.pts[0][0], z1 = p.pts[p.pts.length - 1][0], big = .42 + .58 * clamp(Math.log(a.cal / 5) / Math.log(90), 0, 1), k = Math.min((w - 20) / (z1 - z0), (h - 10)) * big; x0 = mid ? (w - (z1 - z0) * k) / 2 : 10; R = k * .5; g.translate(x0, h / 2);
+    if (p.fins) { g.fillStyle = '#77818a'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, s * k * .5); g.lineTo(k * .4, s * k * .5); g.lineTo(k * .9, 0); g.fill(); } }
+    g.beginPath(); p.pts.forEach(([z, r]) => g.lineTo((z - z0) * k, -r * k)); [...p.pts].reverse().forEach(([z, r]) => g.lineTo((z - z0) * k, r * k)); g.fillStyle = body; g.fill(); if (a.cal > 30 && !p.fins) band(.34, .49, .51, .51, k, '#d0833f'); if (a.tnt && !p.fins) band(1.55, 1.65, .49, .49, k, a.type === 'HE' ? '#f0c832' : '#e0331f');
+  }
+  // turn the flat shape into a lit metal cylinder
+  g.globalCompositeOperation = 'source-atop'; const s = g.createLinearGradient(0, -R, 0, R); for (const [o, c] of [[0, '#0009'], [.1, '#0003'], [.24, '#fffb'], [.33, '#fff5'], [.5, '#0000'], [.78, '#0007'], [.93, '#000b'], [1, '#8db4c855']]) s.addColorStop(o, c); g.fillStyle = s; g.fillRect(-20, -h, w * 2, h * 2); g.globalCompositeOperation = 'source-over';
 }
 const penTxt = a => n0(B.penetration(a, B.speedAt(a, S.range))) + ' mm';
-function setAmmo(a) { S.ammo = a; $('#ammo-name').textContent = a.name; $('#ammo-sub').textContent = `${a.type}, ${penTxt(a)} at ${S.range} m`; drawRound($('#ammo-pic'), a); document.querySelectorAll('.round').forEach(b => toggle(b, b.dataset.id === a.id)); }
+const near = d => AMMO[(AMMO.indexOf(S.ammo) + d + AMMO.length) % AMMO.length], slide = (x, ms) => !calm && $('#ammo-pic').animate([{ transform: `translateX(${x}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: 'cubic-bezier(.2,.9,.3,1)' });
+function setAmmo(a) {
+  const d = Math.sign(AMMO.indexOf(a) - AMMO.indexOf(S.ammo)); S.ammo = a; $('#ammo-name').textContent = a.name; $('#ammo-pen').innerHTML = penTxt(a).replace(' mm', '<small>mm</small>'); $('#ammo-sub').textContent = `${a.type}, ${S.range ? `at ${S.range} m` : 'point blank'}`; drawRound($('#ammo-pic'), a, 1); if (d) { slide(d * 45, 220); snd.c && snd.click(); }
+  for (const [id, k] of [['#prev', -1], ['#next', 1]]) { const n = near(k); drawRound($(id).firstElementChild, n, 1); $(id).title = n.name; } document.querySelectorAll('.round').forEach(b => toggle(b, b.dataset.id === a.id));
+}
+$('#prev').onclick = () => setAmmo(near(-1)); $('#next').onclick = () => setAmmo(near(1));
 function listAmmo() {
   $('#range-out').textContent = `${S.range} m`; $('#cats').innerHTML = CATS.map((c, i) => `<button data-c="${i}" aria-pressed="${i === S.cat}">${c}</button>`).join(''); $('#cats').querySelectorAll('button').forEach(b => b.onclick = () => { S.cat = +b.dataset.c; listAmmo(); $('#ammo-list').scrollTop = 0; }); $('#cats [aria-pressed=true]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
-  $('#ammo-list').innerHTML = AMMO.filter(a => a.cat === S.cat).map(a => `<button class="round" data-id="${a.id}"><canvas width="224" height="64"></canvas><b>${a.name}</b><em>${penTxt(a)}</em><small>${a.note}</small><small class="u">${a.type}${a.fiction ? ', fictional' : ''}<br>${Math.round(B.speedAt(a, S.range))} m/s</small></button>`).join('');
+  $('#ammo-list').innerHTML = AMMO.filter(a => a.cat === S.cat).map(a => `<button class="round" data-id="${a.id}"><canvas width="640" height="116"></canvas><b>${a.name}</b><em>${penTxt(a)}</em><small>${a.note}</small><small class="u">${a.type}${a.fiction ? ', fictional' : ''}<br>${Math.round(B.speedAt(a, S.range))} m/s</small></button>`).join('');
   $('#ammo-list').querySelectorAll('.round').forEach(b => { const a = byId(b.dataset.id); drawRound(b.querySelector('canvas'), a); b.onclick = () => { setAmmo(a); close(); }; }); setAmmo(S.ammo);
 }
 $('#ammo-btn').onclick = () => { S.cat = S.ammo.cat; listAmmo(); open('#sheet-ammo'); }; $('#range').oninput = e => { S.range = +e.target.value; listAmmo(); };
@@ -196,8 +215,8 @@ $('#tank-add').onclick = () => { const c = facing(); let last; for (const id of 
 const pt = () => { const v = Math.pow(10, .7 + $('#pt').value / 100 * 2.3); return v < 20 ? Math.round(v) : v < 100 ? Math.round(v / 5) * 5 : Math.round(v / 10) * 10; }, pl = () => { $('#pt-out').textContent = `${pt()} mm`; $('#ps-out').textContent = `${$('#ps').value}°`; }; $('#pt').oninput = $('#ps').oninput = pl; pl();
 $('#plate-add').onclick = () => { const c = facing(), [x, z] = sim.freeSpot(c.x, c.z); sim.addPlate(pt(), +$('#ps').value, x, z, C.yw); C.tw.set(x, 1.1, z); close(); };
 function makeThumbs() { // rendered from the real models
-  const w = 320, h = 180, sc = new T.Scene(); sc.background = new T.Color(0xaeb5a9); sc.add(new T.HemisphereLight(0xffffff, 0x8a8066, 2.4)); const l = new T.DirectionalLight(0xffeccb, 3); l.position.set(3, 6, 5); sc.add(l); const c = new T.PerspectiveCamera(26, w / h, .1, 100); gl.setPixelRatio(1); gl.setSize(w, h, false);
-  for (const t of TANKS) { const e = buildTank(t, true); sc.add(e.root); const L = t.track.front[0] + t.gun.len * .32; c.position.set(L * 2.6, L * 1.1, L * 3.1); c.lookAt(0, .1, t.gun.len * .16); gl.render(sc, c); thumbs[t.id] = canvas.toDataURL('image/jpeg', .85); sc.remove(e.root); e.root.traverse(m => m.geometry?.dispose()); e.dispose(); } resize();
+  const w = 480, h = 270, sc = new T.Scene(), bg = document.createElement('canvas'), bc = bg.getContext('2d'); bg.width = 64; bg.height = 36; { const q = bc.createLinearGradient(0, 0, 0, 36); q.addColorStop(0, '#5d7079'); q.addColorStop(.62, '#2b373d'); q.addColorStop(.64, '#1b2327'); q.addColorStop(1, '#0d1316'); bc.fillStyle = q; bc.fillRect(0, 0, 64, 36); } const bt = sc.background = new T.CanvasTexture(bg); bt.colorSpace = T.SRGBColorSpace; sc.add(new T.HemisphereLight(0xbfd4e0, 0x3a3328, 1.5)); for (const [c, i, p] of [[0xffdcaa, 4.2, [5, 5, 3]], [0x9fd0ff, 3.4, [-6, 4, -5]]]) { const l = new T.DirectionalLight(c, i); l.position.set(...p); sc.add(l); } const c = new T.PerspectiveCamera(26, w / h, .1, 100); gl.setPixelRatio(1); gl.setSize(w, h, false);
+  for (const t of TANKS) { const e = buildTank(t, true); sc.add(e.root); const L = t.track.front[0] + t.gun.len * .32; c.position.set(L * 2.05, L * .78, L * 2.5); c.lookAt(0, .02, t.gun.len * .18); gl.render(sc, c); thumbs[t.id] = canvas.toDataURL('image/jpeg', .85); sc.remove(e.root); e.root.traverse(m => m.geometry?.dispose()); e.dispose(); } resize();
 }
 // ---------- time
 const LABEL = { ok: 'Operational', hurt: 'Damaged', mob: 'Immobilised', gun: 'Gun out of action', crip: 'Crippled', fire: 'On fire', ko: 'Knocked out', cat: 'Destroyed' };
@@ -209,7 +228,7 @@ function timeScale(rdt) { // auto slow-mo keeps the round near 3.5 m/s on screen
   c.t += rdt; if (c.phase === 'hold') { if (c.t > 2.6) { c.phase = 'ramp'; c.t = 0; } return slow; }
   const k = Math.min(1, c.t / 3); if (k >= 1) S.cine = null; return Math.exp(Math.log(slow) * (1 - k) + Math.log(S.scale) * k);
 }
-const tags = $('#tags'); function drawTags() { for (const e of sim.ents) { if (!e.tag) { e.tag = document.createElement('div'); e.tag.className = 'tag'; tags.append(e.tag); } const p = e.center(V()).add(V(0, e.kind === 'plate' ? 1.7 : 2.1, 0)), dist = p.distanceTo(cam.position); p.project(cam); const vis = p.z < 1 && dist < 60 && S.cam !== 'crew' && !(S.chase && S.cine?.p); e.tag.style.display = vis ? '' : 'none'; if (!vis) continue; e.tag.style.transform = `translate(${(p.x + 1) / 2 * W}px,${(1 - p.y) / 2 * H}px) translate(-50%,-100%)`; const t = `${e.name}<i>${e.kind === 'plate' ? (e.slope ? e.slope + '° slope' : 'Vertical') : LABEL[e.state] + (e.crew && e.state !== 'cat' ? `, crew ${e.crew[0]}/${e.crew[1]}` : '')}</i>`; if (e.tagT !== t) e.tag.innerHTML = e.tagT = t; } }
+const tags = $('#tags'); function drawTags() { for (const e of sim.ents) { if (!e.tag) { e.tag = document.createElement('div'); e.tag.className = 'tag'; tags.append(e.tag); } const p = e.center(V()).add(V(0, e.kind === 'plate' ? 1.7 : 2.1, 0)), dist = p.distanceTo(cam.position); p.project(cam); const vis = p.z < 1 && dist < 60 && S.cam !== 'crew' && !(S.chase && S.cine?.p); e.tag.style.display = vis ? '' : 'none'; if (!vis) continue; e.tag.style.transform = `translate(${(p.x + 1) / 2 * W}px,${(1 - p.y) / 2 * H}px) translate(-50%,-100%)`; const t = `${e.name}<i>${e.kind === 'plate' ? (e.slope ? e.slope + '° slope' : 'Vertical') : e.state === 'ok' ? '' : LABEL[e.state]}</i>${e.state !== 'cat' ? `<u>${e.modules.filter(m => m.type === 'crew').map(m => `<b class="${m.hp > 0 ? '' : 'x'}"></b>`).join('')}</u>` : ''}`; if (e.tagT !== t) e.tag.innerHTML = e.tagT = t; } }
 const rm = sim.remove.bind(sim); sim.remove = e => { if (K.e === e) setCam('orbit'); if (replay.r?.ent === e) replay.stop(); e.tag?.remove(); rm(e); };
 function camOffset(s) { // first camera spot beside the shot with a clear view of the impact
   const f = s.v.clone().normalize(), h = sim.traceAll(s.p, f, 80).find(q => !q.mod), p = s.p.clone().addScaledVector(f, h ? h.t - .05 : 3), flat = f.clone().setY(0).normalize(), side = V(flat.z, 0, -flat.x), z = 1.4 + s.a.cal / 110;
@@ -231,6 +250,12 @@ function crewCam(rdt, I) {
   part.g.updateWorldMatrix(true, false); cam.position.copy(eye.add(V(j(), j(), j()))).applyMatrix4(part.g.matrixWorld); part.g.getWorldQuaternion(cam.quaternion); cam.quaternion.multiply(QT.setFromEuler(EU.set(K.pitch + j(), K.yaw + Math.PI + j(), j(), 'YXZ'))); setFov(fov); cam.near = K.optic ? .05 : .03;
   if (K.optic && r === 'gunner') { const q = pick(W / 2, H / 2, e); $('#lase').textContent = `${q.t < 399 ? q.t.toFixed(q.t < 100 ? 1 : 0) : '---'} m   ${(45 / K.fov).toFixed(1)}×`; }
 }
+// has anything solid moved since the last frame? If not, shadows, reflections and occlusion are reused
+let sigN = -1; function moved() {
+  let n = sim.shots.length * 1e6 + sim.debris.length * 1e3 + sim.ents.length + sim.mode * .1, d = world.fresh || n !== sigN || sim.shots.some(s => !s.frozen) || sim.debris.length > 0; sigN = n; world.fresh = false;
+  for (const e of sim.ents) { const l = e.sig ||= []; let i = 0; for (const p of Object.values(e.parts)) { const m = p.g.matrixWorld.elements; for (let k = 0; k < 16; k++, i++) if (Math.abs(m[k] - l[i]) > 2e-5 || l[i] === undefined) { l[i] = m[k]; d = true; } } const b = e.bricks.reduce((a, q) => a + (q.gone ? 1 : 0), 0) + e.modules.reduce((a, m) => a + m.hp, 0) * .001; if (b !== e.sigB) { e.sigB = b; d = true; } }
+  return d;
+}
 let last = performance.now(), slowF = 0, shown = '';
 function frame(now) {
   requestAnimationFrame(frame); const rdt = Math.min(.05, (now - last) / 1000); last = now; if (!rdt || document.hidden) return;
@@ -250,10 +275,21 @@ function frame(now) {
     if (!chaseP) chaseP = { p: cp.clone(), t: ct.clone(), w: 0 }; chaseP.w = chase ? 1 : Math.max(0, chaseP.w - rdt * 1.6); const q = chaseP.w > 0 ? 1 - Math.exp(-rdt * 9) : 1; chaseP.p.lerp(cp, q); chaseP.t.lerp(ct, q); cam.position.copy(chaseP.p); shake(); cam.lookAt(chaseP.t);
   }
   cam.updateMatrixWorld(); marker.scale.setScalar(cam.position.distanceTo(marker.position) * .045); if (sim.mode === VIEW.cut) sim.ents.forEach(e => e.cut(cam.position));
-  world.tick(rdt * Math.max(ts, .15), C.t, H * dpr); fx.update(rdt * ts, cam, H * dpr); drawTags(); hover(now); replays(rdt); gl.shadowMap.needsUpdate = true; if (S.cam !== 'crew' || K.optic) world.mirror(cam, W * dpr, H * dpr); post.render(scene, cam, S.cam === 'crew' && !K.optic); replay.render(rdt, H);
+  world.tick(rdt * Math.max(ts, .15), C.t, H * dpr); fx.update(rdt * ts, cam, H * dpr); drawTags(); hover(now); replays(rdt); const still = !moved(); gl.shadowMap.needsUpdate = !still; if (S.cam !== 'crew' || K.optic) world.mirror(cam, W * dpr, H * dpr, still && !fx.busy); post.render(scene, cam, S.cam === 'crew' && !K.optic, still); replay.render(rdt, H);
   // step quality down if the device cannot keep up
   if (rdt > .034) slowF++; else slowF = Math.max(0, slowF - .5); if (slowF > 60 && !window.armorsimHold) { slowF = 0; if (Q.k > .7) { Q.k = Math.max(.7, Q.k - .15); resize(); } else if (Q.q) setQuality(Q.q - 1, false); }
 }
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); location.reload(); });
-document.body.dataset.cam = 'orbit'; setMap(store.get('map', 'hangar')); setQuality(Q.q, false); listAmmo(); sim.addTank(TANKS[1], 0, 0, .25, .3); sim.addTank(TANKS[0], -6.8, -4, .15, .3); resetCam(); C.dist = C.dw * 1.6; fireLabel(); if (PC) $('#hint').textContent = 'Click a tank to fire at it. Drag to look around, WASD to move, F1 for all keys.'; requestAnimationFrame(frame);
+document.body.dataset.cam = 'orbit'; setMap(store.get('map', 'hangar')); setQuality(Q.q, false); listAmmo(); sim.addTank(TANKS[1], 0, 0, .25, .3); sim.addTank(TANKS[0], -6.8, -4, .15, .3); resetCam(); C.dist = C.dw * 1.6; fireLabel(); if (PC) $('#hint').textContent = 'Click a tank to fire at it. Drag to look around, WASD to move, F1 for all keys.'; 
+// ---------- start: prepare every material behind the title so nothing stutters later
+async function boot() {
+  const p = k => $('#title').style.setProperty('--p', k), step = () => new Promise(r => setTimeout(r)), t0 = performance.now(); p(.2); await step();
+  try {
+    const g = new T.Group(), q = new T.PlaneGeometry(.01, .01); for (const m of [...Object.values(fx.dm), new T.MeshBasicMaterial({ transparent: true, side: T.BackSide, depthWrite: false, blending: T.AdditiveBlending })]) { const o = new T.Mesh(q, m); o.receiveShadow = true; g.add(o); } scene.add(g);
+    const wait = pr => Promise.race([pr, new Promise(r => setTimeout(r, 2500))]), go = async o => { gl.setRenderTarget(post.rt || null); const w = gl.compileAsync(o, cam); gl.setRenderTarget(null); await wait(w); };
+    await go(scene); p(.45); for (const [m, inn] of [[1, false], [3, false], [0, true]]) { sim.ents.forEach(e => e.view(m, inn)); await go(scene); } sim.ents.forEach(e => e.view(0, false)); scene.remove(g); p(.7); await step(); makeThumbs(); p(.9); await step();
+  } catch (e) { console.warn(e); gl.setRenderTarget(null); sim.ents.forEach(e => e.view(0, false)); }
+  last = performance.now(); requestAnimationFrame(frame); await new Promise(r => setTimeout(r, Math.max(60, 1300 - (performance.now() - t0)))); p(1); await new Promise(r => setTimeout(r, 300)); $('#title').classList.add('gone'); C.dist = C.dw * 1.9; setTimeout(() => $('#title').remove(), 1000); window.armorsim.ready = true;
+}
 window.armorsim = { sim, S, C, F, K, cam, TANKS, AMMO, shootAt, hang, launchAll, setAmmo, resetCam, setCam, enterCrew, seatTo, setOptic, setView, setMap, setQuality, replay, world, pick, byId, refire };
+boot();
