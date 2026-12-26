@@ -44,15 +44,15 @@ export function paintMaterial(paint, u, lamps = lampSet(), hole = new T.Vector4(
       if(hole.z>0.&&vK>.995&&abs(vO.y-hole.w)<.09&&abs(vNo.y)>.9&&distance(vO.xz,hole.xy)<hole.z)discard;
       if(peel>.5&&vK>.97&&vK<.99)discard; // spaced armour would poke into the cabin view
       bool inner=!gl_FrontFacing&&vK>.995;float near=clamp(1.-length(fwidth(vO))*14.,0.,1.);
-      float big=n3(vO*1.35+4.)*.7+n3(vO*3.1)*.3, fine=mix(.5,n3(vO*22.),clamp(near*2.,0.,1.)), mid=n3(vO*6.);
-      vec3 camo=camoA; camo=mix(camo,camoB,smoothstep(.5,.54,big)); camo=mix(camo,camoC,smoothstep(.5,.54,n3(vO*1.5+31.)*.7+n3(vO*3.4+9.)*.3)*.9);
+      float fine=near>0.?mix(.5,n3(vO*22.),clamp(near*2.,0.,1.)):.5, mid=n3(vO*6.);
+      vec3 camo=camoA; if(vK>0.&&!inner){float big=n3(vO*1.35+4.)*.7+n3(vO*3.1)*.3;camo=mix(camo,camoB,smoothstep(.5,.54,big)); camo=mix(camo,camoC,smoothstep(.5,.54,n3(vO*1.5+31.)*.7+n3(vO*3.4+9.)*.3)*.9);}
       if(inner)camo=cab*mix(.7,1.,smoothstep(0.,.5,vO.y-hole.w*.3));
       diffuseColor.rgb=mix(diffuseColor.rgb,camo,vK);
       diffuseColor.rgb*=.84+.18*fine+.13*mid;
-      float rain=n3(vec3(vO.x*9.,vO.y*.9,vO.z*9.));if(!inner){diffuseColor.rgb*=1.-.2*smoothstep(.5,.85,rain)*vK*step(abs(vNo.y),.8);
+      if(!inner){float rain=vK>0.?n3(vec3(vO.x*9.,vO.y*.9,vO.z*9.)):0.;diffuseColor.rgb*=1.-.2*smoothstep(.5,.85,rain)*vK*step(abs(vNo.y),.8);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.27,.18),smoothstep(.62,.95,mid*.6+fine*.35)*.4);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.215,.14)*(.7+.5*fine),mud*(1.-smoothstep(.1,1.05,vO.y+mid*.5-.25))*.75);
-      float chip=smoothstep(.735,.77,n3(vO*13.)*.62+fine*.38)*vK;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.12,.09),chip*.6*near);}
+      float chip=near*vK>0.?smoothstep(.735,.77,n3(vO*13.)*.62+fine*.38)*vK:0.;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.12,.09),chip*.6*near);}
       diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.025),vec3(.16,.075,.035),smoothstep(.45,.75,mid)),burn*.94);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+(fine-.5)*.22+mud*(1.-smoothstep(.2,1.,vO.y))*.2+burn*.2,.3,1.);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

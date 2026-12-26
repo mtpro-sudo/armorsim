@@ -6,17 +6,20 @@ export const cone = (d, spread) => d.clone().addScaledVector(rndDir(), spread * 
 const canvasTex = (s, f) => { const c = document.createElement('canvas'); c.width = c.height = s; f(c.getContext('2d'), s); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
 const blob = (g, x, y, r, stops) => { const q = g.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([o, c]) => q.addColorStop(o, c)); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
 const N = 2600, NS = 700;
+/** Shared by smoke and light beams: hide them behind solid surfaces using the depth picture, with a soft edge. */
+export const SOFT = { vD: { value: null }, vR: { value: new T.Vector3() }, vN: { value: new T.Vector2() }, vk: { value: 1 } };
+export const SOFTGL = 'uniform sampler2D vD;uniform vec3 vR;uniform vec2 vN;float soft(float z,float w){if(vR.z<.5)return 1.;float d=texture2D(vD,gl_FragCoord.xy*vR.xy).r;return clamp((vN.x*vN.y/(vN.y-d*(vN.y-vN.x))-z)/w,0.,1.);}';
 export class FX {
-  constructor(scene) {
-    this.scene = scene; this.i = 0; this.si = 0; this.shake = 0;
+  constructor(scene, vol = scene) { // vol holds the smoke, drawn at half resolution by post.js
+    this.scene = scene; this.live = this.liveS = 0; this.i = 0; this.si = 0; this.shake = 0;
     const g = this.g = new T.BufferGeometry(), at = (n, k) => { const a = new T.BufferAttribute(new Float32Array(N * k), k).setUsage(T.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.pos = at('position', 3); this.col = at('aCol', 4); this.siz = at('aSize', 2);
     this.P = Array.from({ length: N }, () => ({ life: 0, v: V(), p: V() }));
     const smoke = canvasTex(128, (c, s) => { for (let i = 0; i < 46; i++) { const a = R() * 7, d = R() * s * .27; blob(c, s / 2 + Math.cos(a) * d, s / 2 + Math.sin(a) * d, s * rr(.08, .22), [[0, `rgba(255,255,255,${rr(.1, .24)})`], [1, 'rgba(255,255,255,0)']]); } });
-    this.mat = new T.ShaderMaterial({ uniforms: { map: { value: smoke }, H: { value: 800 } }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
-      vertexShader: 'attribute vec4 aCol;attribute vec2 aSize;varying vec4 c;varying float r;uniform float H;void main(){c=aCol;r=aSize.y;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(aSize.x*H*projectionMatrix[1][1]*.5/max(.05,-m.z),512.);}',
-      fragmentShader: 'uniform sampler2D map;varying vec4 c;varying float r;void main(){vec2 p=gl_PointCoord-.5;float s=sin(r),o=cos(r);p=mat2(o,-s,s,o)*p+.5;float a=texture2D(map,p).a*smoothstep(.5,.3,length(gl_PointCoord-.5));if(c.a<0.)gl_FragColor=vec4(c.rgb*a,-c.a*a);else gl_FragColor=vec4(c.rgb*c.a*a,c.a*a);\n#include <colorspace_fragment>\n}' });
-    this.pts = new T.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts);
+    this.mat = new T.ShaderMaterial({ uniforms: { map: { value: smoke }, H: { value: 800 }, ...SOFT }, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+      vertexShader: 'attribute vec4 aCol;attribute vec2 aSize;varying vec4 c;varying float r;uniform float H,vk;varying float vz,vs;void main(){c=aCol;r=aSize.y;vec4 m=modelViewMatrix*vec4(position,1.);vz=-m.z;vs=aSize.x;gl_Position=projectionMatrix*m;gl_PointSize=min(aSize.x*H*projectionMatrix[1][1]*.5/max(.05,-m.z),512.)*vk;}',
+      fragmentShader: SOFTGL + 'uniform sampler2D map;varying vec4 c;varying float r,vz,vs;void main(){float sf=soft(vz,min(.5,vs*.3));if(sf<=0.)discard;vec2 p=gl_PointCoord-.5;float s=sin(r),o=cos(r);p=mat2(o,-s,s,o)*p+.5;float a=texture2D(map,p).a*smoothstep(.5,.3,length(gl_PointCoord-.5))*sf;if(c.a<0.)gl_FragColor=vec4(c.rgb*a,-c.a*a);else gl_FragColor=vec4(c.rgb*c.a*a,c.a*a);\n#include <colorspace_fragment>\n}' });
+    this.pts = new T.Points(g, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = 5; vol.add(this.pts);
     const sg = this.sg = new T.BufferGeometry(); sg.setAttribute('position', new T.BufferAttribute(new Float32Array(NS * 6), 3).setUsage(T.DynamicDrawUsage)); sg.setAttribute('color', new T.BufferAttribute(new Float32Array(NS * 6), 3).setUsage(T.DynamicDrawUsage));
     this.S = Array.from({ length: NS }, () => ({ life: 0, p: V(), v: V() })); this.sl = new T.LineSegments(sg, new T.LineBasicMaterial({ vertexColors: true, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); this.sl.frustumCulled = false; scene.add(this.sl);
     this.lights = [0, 1].map(() => { const l = new T.PointLight(0xffb060, 0, 60, 1.6); l.position.y = -50; scene.add(l); return l; }); this.li = 0; this.waves = []; this.decals = [];
@@ -49,28 +52,28 @@ export class FX {
   }
   update(sdt, cam, H) {
     const dt = sdt;
-    this.mat.uniforms.H.value = H; let i = 0; const P = this.pos.array, C = this.col.array, S = this.siz.array;
+    this.mat.uniforms.H.value = H; let i = 0; const had = this.live, hadS = this.liveS, P = this.pos.array, C = this.col.array, S = this.siz.array;
     for (const q of this.P) {
       const dt = q.rt && sdt > 0 ? Math.max(sdt, .012) : sdt; // muzzle gas fades in real time so it never blocks the view
       if (q.life > 0) {
         q.life -= dt; const f = Math.exp(-q.drag * dt); q.v.multiplyScalar(f); q.v.y -= q.g * dt; q.p.addScaledVector(q.v, dt); if (q.p.y < .03 && q.g > 0) { q.p.y = .03; q.v.set(0, 0, 0); }
         const u = Math.max(0, q.life / q.max), a = q.a * Math.min(1, u * 1.7) * Math.min(1, (1 - u) * 14 + .25);
         P[i * 3] = q.p.x; P[i * 3 + 1] = q.p.y; P[i * 3 + 2] = q.p.z; S[i * 2] = q.life > 0 ? q.s0 + (q.s1 - q.s0) * (1 - u * u) : 0; S[i * 2 + 1] = q.rot + (1 - u) * .8;
-        const k = q.add ? a : 1, c = q.c; C[i * 4] = c[0] * k; C[i * 4 + 1] = c[1] * k * (q.add ? .4 + .6 * u : 1); C[i * 4 + 2] = c[2] * k; C[i * 4 + 3] = q.add ? -a * .85 - 1e-4 : a;
-      } else S[i * 2] = 0;
-      i++;
+        const k = q.add ? a : 1, c = q.c; C[i * 4] = c[0] * k; C[i * 4 + 1] = c[1] * k * (q.add ? .4 + .6 * u : 1); C[i * 4 + 2] = c[2] * k; C[i * 4 + 3] = q.add ? -a * .85 - 1e-4 : a; i++;
+      }
     }
-    this.pos.needsUpdate = this.col.needsUpdate = this.siz.needsUpdate = true;
+    this.live = i; this.pts.visible = i > 0; this.g.setDrawRange(0, i); if (i) for (const a of [this.pos, this.col, this.siz]) { a.clearUpdateRanges(); a.addUpdateRange(0, i * a.itemSize); a.needsUpdate = true; }
     const L = this.sg.attributes.position.array, K = this.sg.attributes.color.array; i = 0;
     for (const q of this.S) {
-      const o = i++ * 6; if (q.life <= 0) { L.fill(0, o, o + 6); K.fill(0, o, o + 6); continue; }
+      if (q.life <= 0) continue; const o = i++ * 6;
       q.life -= dt; q.v.multiplyScalar(Math.exp(-q.drag * dt)); q.v.y -= q.g * dt; const st = q.v.length() * dt; if (st > q.max2) { q.p.addScaledVector(q.v, q.max2 / q.v.length()); q.life = 0; } else { q.p.addScaledVector(q.v, dt); q.max2 -= st; }
       if (q.p.y < .02) { q.p.y = .02; q.v.y = Math.abs(q.v.y) * .35; q.v.x *= .6; q.v.z *= .6; }
       const sp = q.v.length() || 1, l = Math.min(q.len, sp * .012) / sp, u = Math.max(0, q.life / q.max);
       L[o] = q.p.x; L[o + 1] = q.p.y; L[o + 2] = q.p.z; L[o + 3] = q.p.x - q.v.x * l; L[o + 4] = q.p.y - q.v.y * l; L[o + 5] = q.p.z - q.v.z * l;
       for (let j = 0; j < 3; j++) { K[o + j] = q.c[j] * u * 1.1; K[o + 3 + j] = q.c[j] * u * .2; }
     }
-    this.sg.attributes.position.needsUpdate = this.sg.attributes.color.needsUpdate = true;
+    this.liveS = i; this.sl.visible = i > 0; this.sg.setDrawRange(0, i * 2); if (i) for (const a of [this.sg.attributes.position, this.sg.attributes.color]) { a.clearUpdateRanges(); a.addUpdateRange(0, i * 6); a.needsUpdate = true; }
+    this.busy = i + this.live + had + hadS + this.waves.length > 0 || this.lights.some(l => l.t > 0);
     for (const l of this.lights) if (l.t > 0) { l.t -= Math.max(dt, .003); l.intensity = l.I * Math.max(0, l.t / l.d); if (l.t <= 0) l.intensity = 0; }
     this.waves = this.waves.filter(w => { w.t += dt; w.r += dt * (340 + 900 * Math.exp(-w.r / w.k)); w.m.scale.setScalar(w.r); w.m.material.opacity = .26 * Math.exp(-w.r / (w.k * 5)); if (w.r > w.k * 16) { w.m.removeFromParent(); w.m.material.dispose(); return false; } return true; });
   }

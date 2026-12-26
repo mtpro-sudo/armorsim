@@ -28,6 +28,8 @@ Touch: tap to fire, drag to look, pinch to zoom. Free cam, the gun sight and the
 | Z, P, L | Slow motion, pause, auto slow |
 | F1, Esc | Help, close or leave a camera |
 
+Resting the camera costs little: shadows, reflections and occlusion are only redrawn when something moves.
+
 Graphics quality (Low, Medium, High) is in the menu. It drops by itself if the device cannot keep up.
 
 ## Physics
@@ -50,4 +52,8 @@ Historic figures are rounded from published tables. Modern composite armour is c
 
 `python3 -m http.server`, then open `http://localhost:8000`.
 
-Libraries in `vendor/`: three.js, cannon-es (MIT), Barlow Condensed (OFL).
+Libraries in `vendor/`: three.js, cannon-es (MIT), Saira and Saira Stencil One (OFL).
+
+## Releasing
+
+GitHub Pages publishes `main`. Raise every `?v=` number in `index.html` when files in `js` or `css` change, so browsers load the new version straight away.
