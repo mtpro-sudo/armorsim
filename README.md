@@ -2,7 +2,7 @@
 
 An armour penetration sandbox for phones and computers. Pick a round from 9 mm to the 800 mm Gustav, spawn real tanks and see what gets through.
 
-Play it on GitHub Pages at `https://<owner>.github.io/armorsim/`. There is no build step: the site is the repository root.
+Play it on GitHub Pages at `https://mtpro-sudo.github.io/armorsim/`. There is no build step: the site is the repository root.
 
 - **8 tanks**: Tiger I, T-34-85, M4A3E8 Sherman, Panther G, Maus, M1A2 Abrams, T-72B, Leopard 2A6, plus adjustable steel test plates. Each has a modelled interior and crew
 - **56 rounds**: ball, AP, APHE, APCR, APDS, APFSDS, HEAT, HESH, HE, guided and top-attack missiles, and superheavy shells up to 914 mm
