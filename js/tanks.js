@@ -11,7 +11,7 @@ const DY = 0x5c5f3a, DARK = 0x24251f, RUB = 0x1b1b19;
 
 export const TANKS = [
 {
-  id: 'tiger', name: 'Tiger I Ausf. E', nation: 'Germany', year: 1942, mass: 57, vol: 11, blurb: '88 mm KwK 36. Flat, thick plates.',
+  id: 'tiger', round: '88', name: 'Tiger I Ausf. E', nation: 'Germany', year: 1942, mass: 57, vol: 11, blurb: '88 mm KwK 36. Flat, thick plates.',
   paint: [0xa8935c, 0x5e6236, 0x6f4a30],
   sections: [
     { part: 'hull', prof: [[2.05, 1.36, .95], [3.1, 1.22, .95], [2.72, .47, .95], [-2.95, .47, .95], [-3.12, 1.22, .95]],
@@ -30,7 +30,7 @@ export const TANKS = [
   extra: { cupola: [-.55, .82, -.45, .33, .26], hatch: [[.5, .83, .1, .27]], mufflers: 1, fenders: 1.24, links: 1, bin: [0, .4, -1.42, 1.3, .55, .4] },
 },
 {
-  id: 't34', name: 'T-34-85', nation: 'Soviet Union', year: 1944, mass: 32.2, vol: 8, blurb: '85 mm ZiS-S-53. Thin but well sloped.',
+  id: 't34', round: '85', name: 'T-34-85', nation: 'Soviet Union', year: 1944, mass: 32.2, vol: 8, blurb: '85 mm ZiS-S-53. Thin but well sloped.',
   paint: [0x4d5a35, 0x46522f, 0x55603c],
   sections: [
     { part: 'hull', prof: [[3.0, .9, 1.0], [2.52, .4, 1.0], [-2.55, .4, 1.0], [-2.98, .9, 1.0]], e: [P('Lower front plate', 45), P('Belly', 20), P('Lower rear', 45), null], side: P('Lower side', 45) },
@@ -45,7 +45,7 @@ export const TANKS = [
   extra: { cupola: [-.42, .8, -.35, .3, .26], hatch: [[.4, .81, -.1, .26]], drums: 1, vents: [[0, .84, -.75, .16]], fenders: 1.0, dhatch: 1 },
 },
 {
-  id: 'sherman', name: 'M4A3E8 Sherman', nation: 'United States', year: 1944, mass: 33.7, vol: 10, blurb: '76 mm M1. Wet ammunition stowage.',
+  id: 'sherman', round: '76', name: 'M4A3E8 Sherman', nation: 'United States', year: 1944, mass: 33.7, vol: 10, blurb: '76 mm M1. Wet ammunition stowage.',
   paint: [0x5b5b38, 0x545434, 0x62623e],
   sections: [
     { part: 'hull', prof: [[2.6, 1.15, .88], [2.95, .85, .88], [2.72, .48, .88], [-2.8, .44, .88], [-2.95, 1.15, .88]], e: [P('Transmission cover', 76), P('Transmission cover', 108), P('Belly', 25), P('Rear plate', 38), null], side: P('Lower side', 38) },
@@ -61,7 +61,7 @@ export const TANKS = [
   extra: { cupola: [.48, .78, -.4, .3, .2], hatch: [[-.42, .79, -.2, .28]], mg: [-.05, .8, -.9], fenders: 1.16, bin: [0, .35, -1.72, 1.1, .4, .25] },
 },
 {
-  id: 'panther', name: 'Panther Ausf. G', nation: 'Germany', year: 1944, mass: 45.5, vol: 10, blurb: '75 mm KwK 42. Strong glacis, weak sides.',
+  id: 'panther', round: '75', name: 'Panther Ausf. G', nation: 'Germany', year: 1944, mass: 45.5, vol: 10, blurb: '75 mm KwK 42. Strong glacis, weak sides.',
   paint: [0xa08a56, 0x4c5a33, 0x6d4a31],
   sections: [
     { part: 'hull', prof: [[3.4, 1.02, .98], [2.75, .56, .98], [-3.0, .56, .98], [-3.2, 1.05, .98]], e: [P('Lower front plate', 60), P('Belly', 16), P('Rear plate', 40), null], side: P('Lower side', 40) },
@@ -77,7 +77,7 @@ export const TANKS = [
   extra: { cupola: [-.4, .8, -.5, .3, .27], hatch: [[.35, .81, .1, .2]], mufflers: 1, skirt: P('Schürzen skirt', 5), fenders: 1.06 },
 },
 {
-  id: 'maus', name: 'Panzer VIII Maus', nation: 'Germany', year: 1944, mass: 188, vol: 22, blurb: '128 mm KwK 44. Heaviest tank ever built.',
+  id: 'maus', round: '128', name: 'Panzer VIII Maus', nation: 'Germany', year: 1944, mass: 188, vol: 22, blurb: '128 mm KwK 44. Heaviest tank ever built.',
   paint: [0x9c8958, 0x55603a, 0x6f4d33],
   sections: [
     { part: 'hull', prof: [[4.45, 1.05, .8], [3.95, .5, .8], [-4.1, .5, .8], [-4.45, 1.1, .8]], e: [P('Lower front plate', 200), P('Belly', 100), P('Lower rear', 150), null], side: P('Lower side', 100) },
@@ -91,7 +91,7 @@ export const TANKS = [
   extra: { cupola: [-.6, 1.42, -.6, .32, .1], hatch: [[.55, 1.43, -.6, .28]], links: 1, vents: [[0, 1.44, .3, .2]] },
 },
 {
-  id: 'abrams', name: 'M1A2 Abrams', nation: 'United States', year: 1992, mass: 63, vol: 12, blurb: '120 mm M256. Composite armour, blow-out panels.',
+  id: 'abrams', round: 'm829a4', name: 'M1A2 Abrams', nation: 'United States', year: 1992, mass: 63, vol: 12, blurb: '120 mm M256. Composite armour, blow-out panels.',
   paint: [0xb79f72, 0xb0986b, 0xbda57a],
   sections: [
     { part: 'hull', prof: [[2.0, 1.5, .98], [3.9, 1.22, .98], [3.35, .5, .98], [-3.8, .5, .98], [-3.95, 1.35, .98]], e: [P('Upper glacis', 38), P('Lower front array', 580, 900, 'c'), P('Belly', 25), P('Rear plate', 25), null], side: P('Lower side', 50) },
@@ -105,7 +105,7 @@ export const TANKS = [
   extra: { cupola: [.6, .8, -.35, .34, .14], hatch: [[-.6, .81, -.2, .3]], mg: [.6, .95, .05], skirt: P('Side skirt', 12, 20), sight: [[.62, .8, .85, .42, .3, .5], [-.55, .8, .75, .36, .42, .36]], bin: [0, .45, -2.62, 2.6, .5, .35], smoke: 1 },
 },
 {
-  id: 't72', name: 'T-72B', nation: 'Soviet Union', year: 1985, mass: 44.5, vol: 8, blurb: '125 mm 2A46M. Kontakt-1 reactive bricks.',
+  id: 't72', round: 'mango', name: 'T-72B', nation: 'Soviet Union', year: 1985, mass: 44.5, vol: 8, blurb: '125 mm 2A46M. Kontakt-1 reactive bricks.',
   paint: [0x5a6440, 0x4d5637, 0x676f4a],
   sections: [
     { part: 'hull', prof: [[2.15, 1.42, 1.0], [3.35, .95, 1.0], [2.8, .49, 1.0], [-3.0, .49, 1.0], [-3.3, 1.42, 1.0]], e: [P('Glacis array', 520, 560, 'c'), P('Lower front plate', 80), P('Belly', 20), P('Rear plate', 40), null], side: P('Lower side', 80) },
@@ -121,13 +121,13 @@ export const TANKS = [
   extra: { cupola: [.5, .72, -.1, .3, .14], hatch: [[-.5, .7, 0, .26]], mg: [.5, .88, -.3], skirt: P('Rubber skirt', 3), drums: 2, sight: [[-.55, .55, .6, .26, .3, .3]], smoke: 1, snork: 1 },
 },
 {
-  id: 'leo', name: 'Leopard 2A6', nation: 'Germany', year: 2001, mass: 62, vol: 12, blurb: '120 mm L/55. Arrowhead spaced turret armour.',
+  id: 'leo', round: 'dm53', name: 'Leopard 2A6', nation: 'Germany', year: 2001, mass: 62, vol: 12, blurb: '120 mm L/55. Arrowhead spaced turret armour.',
   paint: [0x54603f, 0x2f332a, 0x5d4636],
   sections: [
     { part: 'hull', prof: [[1.9, 1.62, .98], [3.75, 1.3, .98], [3.2, .52, .98], [-3.6, .52, .98], [-3.85, 1.4, .98]], e: [P('Upper glacis', 45), P('Lower front array', 610, 800, 'c'), P('Belly', 25), P('Rear plate', 25), null], side: P('Lower side', 50) },
     { part: 'hull', prof: [[1.9, 1.62, 1.75], [3.6, 1.32, 1.75], [2.9, 1.15, 1.75], [-3.85, 1.15, 1.75], [-3.8, 1.62, 1.75]], e: [P('Upper glacis', 45), null, null, P('Rear plate', 25), P('Hull roof', 30)], side: P('Upper side', 50) },
     { part: 'turret', rings: [[0, [[.5, 1.45], [1.3, 1.25], [1.38, -.3], [1.3, -2.45]]], [.82, [[.5, 1.45], [1.3, 1.25], [1.38, -.3], [1.3, -2.45]]]], e: [P('Turret front', 700, 1200, 'c'), P('Turret front array', 720, 1300, 'c'), P('Turret side array', 220, 450), P('Bustle side', 60, 100), P('Turret rear', 40)], roof: P('Turret roof', 40) },
-    { part: 'turret', rings: [[.05, [[.42, 1.5], [1.42, 1.0], [1.62, .1]]], [.42, [[.42, 2.55], [1.5, 1.45], [1.66, .1]]], [.84, [[.42, 1.5], [1.38, .95], [1.6, .1]]]], e: (b, e) => e === 1 ? P('Arrowhead wedge', 45, 120) : e === 2 ? P('Wedge side module', 45, 100) : null },
+    { part: 'turret', rings: [[.05, [[.42, 1.5], [1.42, 1.0], [1.62, .1]]], [.42, [[.42, 2.55], [1.5, 1.45], [1.66, .1]]], [.84, [[.42, 1.5], [1.38, .95], [1.6, .1]]]], e: (b, e) => e === 1 ? { ...P('Arrowhead wedge', 45, 120), outer: 1 } : e === 2 ? { ...P('Wedge side module', 45, 100), outer: 1 } : null },
   ],
   ring: [0, 1.62, -.1], tz: [1.6, .42], gun: { len: 5.55, r: .08, evac: .45, mant: [.38, .5, .7] },
   track: { xi: 1.05, xo: 1.7, wheels: 7, r: .35, z0: -2.5, z1: 2.35, front: [3.2, .88, .34], rear: [-3.2, .82, .36], rubber: 1 },
